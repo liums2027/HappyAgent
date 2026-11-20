@@ -168,10 +168,13 @@ class HappyAgent:
             if tool_name == "finish_chat":
                 return json.loads(params)["final_answer"]
 
-            tool_params = json.loads(params)
-            error = check_params_error(tool, tool_params)
+            # 检查json格式的正确性，是否有异常参数等
+            error = check_params_error(tool, params)
             if error:
                 return f"tool:{tool_name}, param error: {error}, please optimize it!"
+
+            tool_params = json.loads(params)
+            # 如果是本地路径工具，需要检测路径是否被授权
             is_allowed, path = self._check_path_allowed(tool, tool_params)
             if not is_allowed:
                 result = f"path not allowed: {path}"
@@ -179,6 +182,7 @@ class HappyAgent:
                 result = tool(**tool_params)
         except Exception as e:
             traceback.print_exc()
+            # 打印日志并返回错误原因给llm，不阻断流程
             result = f"tool call error:{e}"
         return json.dumps(result)
 

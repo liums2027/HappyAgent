@@ -1,6 +1,6 @@
 from pathlib import Path
 import inspect
-from pydantic import create_model, ValidationError
+from pydantic import create_model, ValidationError, ConfigDict
 
 
 def require_path(*param_names):
@@ -51,7 +51,9 @@ def model_from_func(func):
         ann = p.annotation if p.annotation is not inspect.Parameter.empty else str
         default = ... if p.default is inspect.Parameter.empty else p.default
         fields[name] = (ann, default)
-    return create_model(f"{func.__name__}Args", **fields)
+    return create_model(f"{func.__name__}Args",
+                        __config__ = ConfigDict(extra="forbid"),
+                        **fields)
 
 def check_params_error(func, raw_json:str):
     """
