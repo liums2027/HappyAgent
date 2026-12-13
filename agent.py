@@ -5,6 +5,7 @@ import traceback
 from typing import Dict, Callable, List, Any
 
 from docstring_parser import parse
+from langchain_classic.retrievers import elastic_search_bm25
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageFunctionToolCall
 
@@ -22,8 +23,9 @@ type_mapping = {
 
 def finish_chat(final_answer: str):
     """
-    如果当前对话已经结束，必须调用这个方法来结束对话循环
-    例如一个简单问答结束，或者一个循环任务结束，最终必须调用这个方法来结束循环
+    当你要结束对话的时候，并将最终的答案返回给用户时调用这个方法。
+    方法的参数是你要给用户返回的最终回答。
+    一定不要什么都不返回就结束回答
     :param final_answer: 最终给用户的回答
     :return: 最终给用户的回答
     """
@@ -102,11 +104,12 @@ def _tool_schema(tool):
 
 
 class HappyAgent:
-    def __init__(self, work_space: str):
+    def __init__(self, work_space: str, local_llm: bool|None = True):
         self.api_key = os.getenv("DEEPSEEK_API_KEY")
+        self.local_llm = local_llm
         self.client = OpenAI(
             api_key=self.api_key,
-            base_url="https://api.deepseek.com")
+            base_url= "http://127.0.0.1:11500/v1" if local_llm else "https://api.deepseek.com")
         self.max_step = 20
         self.memory: List = []
         self.tool_map: Dict[str, Callable] = {}
@@ -128,7 +131,14 @@ class HappyAgent:
         while not finish and step <= self.max_step:
             step += 1
             message = self._call_llm()
-            self._add_memory("assistant", message.content, message.reasoning_content, message.tool_calls)
+            reasoning = (
+                getattr(message, "reasoning_content", None)
+                or getattr(message, "reasoning", None)
+                or ""
+            )
+            print(message.content)
+            print(reasoning)
+            self._add_memory("assistant", message.content, reasoning, message.tool_calls)
             finish, final_result = self._step(message.tool_calls)
         return final_result
 
@@ -198,9 +208,15 @@ class HappyAgent:
             return True, None
 
     def _call_llm(self):
+        # qwen35-4b-uncensored:latest
+        SYSTEM_PROMPT = (
+            "你是工具型助手。给用户的最终回复必须通过调用 finish_chat 工具返回，"
+            "严禁直接把答案写在对话正文里；拿到工具结果后立刻调用 finish_chat。"
+        )
+        temp_messages = [{"content": SYSTEM_PROMPT, "role": "system"}] + self.memory
         response = self.client.chat.completions.create(
-            model="deepseek-flash",
-            messages=self.memory,
+            model="qwen35-4b-uncensored:latest" if self.local_llm else "deepseek-flash",
+            messages=temp_messages,
             reasoning_effort="high",
             tools=self.tools
         )

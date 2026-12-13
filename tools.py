@@ -8,7 +8,9 @@ from security import require_path
 @require_path("path")
 def list_files(path: str):
     """
-    递归获取当前路径下的所有文件
+    递归获取当前路径下的所有文件。
+    当你需要获取当前路径下的所有文件的绝对路径时，调用这个方法。
+    但是这个方法会将链接过滤掉，返回的内容中不包含链接。
     :param path: 路径
     :return: 一个列表，当前路径下的所有文件
     """
